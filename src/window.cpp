@@ -107,6 +107,22 @@ bool windows::window::should_close()
   return YES;
 }
 
+float windows::window::get_mouse_x()
+{
+  double x;
+  glfwGetCursorPos(window_handle, &x, NULL);
+
+  return (float)((x*2/width)-1);
+}
+
+float windows::window::get_mouse_y()
+{
+  double y;
+  glfwGetCursorPos(window_handle, NULL, &y);
+
+  return (float)(1-(y*2/height));
+}
+
 windows::window::resolution windows::window::get_width()
 {
   update_resolution();

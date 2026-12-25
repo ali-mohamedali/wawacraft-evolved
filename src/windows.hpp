@@ -39,6 +39,9 @@ namespace windows{
 
     resolution get_width();
     resolution get_height();
+
+    float get_mouse_x();
+    float get_mouse_y();
     
     std::string get_name();
     

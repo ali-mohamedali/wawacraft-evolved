@@ -10,7 +10,7 @@ namespace graphics{
   class camera{
   public:
     camera();
-    camera(math::vector<float, 3>, math::quat<float>, float, float, float);
+    camera(const math::vector<float, 3>&, const math::quat<float>&, float, float, float);
 
     void orientation_set(math::vector<float, 3>);
     void position_set(math::vector<float, 3>);
@@ -34,6 +34,8 @@ namespace graphics{
 
     float near_get();
     float far_get();
+
+    math::vector<float, 3> position;
     
   private:
     void view_calculate();
@@ -42,8 +44,6 @@ namespace graphics{
 
     math::matrix<float, 4, 4> view;
     math::matrix<float, 4, 4> projection;
-    
-    math::vector<float, 3> position;
 
     float roll;
     float pitch;

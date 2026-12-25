@@ -15,13 +15,50 @@ namespace world{
     VOX_MUD=2,
     VOX_WOOD=3,
     VOX_STONE=4,
-    VOX_WAWA=5,
-    VOX_UNI=6
+    VOX_BRICK=5,
+    VOX_BARK=6,
+    VOX_BARK_TOP=7,
+    VOX_LEAVES=8,
+    VOX_GLASS=9,
+    VOX_SAND=10,
+    VOX_SNOW=11,
+    VOX_STEEL=12,
+    VOX_LANTERN=13,
+    VOX_WAWA=14,
+    VOX_UNI=15,
+    VOX_WOOL_WHITE=16,
+    VOX_WOOL_GREY=17,
+    VOX_WOOL_BLACK=18,
+    VOX_WOOL_RED=19,
+    VOX_WOOL_GREEN=20,
+    VOX_WOOL_BLUE=21,
+    VOX_WOOL_TEAL=22,
+    VOX_WOOL_YELLOW=23,
+    VOX_WOOL_ORANGE=24,
+    VOX_WOOL_LAV=25,
+    VOX_WOOL_PINK=26,
+    VOX_DAS_HI=27
   };
 
+  static const voxel_type LAST_VOXEL=VOX_DAS_HI;
+  
   struct mesh_part{
     std::vector<float> vertices;
     std::vector<unsigned int> indices;
+  };
+
+  struct dvox_face{
+    unsigned int bl;
+    unsigned int tr;
+    float texture;
+    int offset;
+  };
+  
+  struct corners{
+    math::vector<float, 2> i;
+    math::vector<float, 2> ii;
+    math::vector<float, 2> iii;
+    math::vector<float, 2> iv;
   };
   
   class voxel{
@@ -39,13 +76,6 @@ namespace world{
       bool up=common::signals::NO;
       bool down=common::signals::NO;
     };
-
-    struct corners{
-      math::vector<float, 3> i;
-      math::vector<float, 3> ii;
-      math::vector<float, 3> iii;
-      math::vector<float, 3> iv;
-    };
     
     static const float SCALE;
     
@@ -58,8 +88,6 @@ namespace world{
     void presence_set(presence);
     void type_set(voxel_type);
 
-    void mesh_generate(mesh_part*, voxel::faces, math::vector<float, 3>, unsigned int index);
-    
     presence presence_get();
 
     voxel_type type_get();
@@ -68,9 +96,6 @@ namespace world{
     bool transparent();
     
   private:
-    void generate_face(mesh_part*, corners, unsigned int);
-    void push_vector(mesh_part*, math::vector<float, 3>);
-    
     presence present;
     voxel_type type;
   };
@@ -81,35 +106,42 @@ namespace world{
   public:
     static const unsigned int SIZE=32;
 
-    chunk(math::vector<float, 3>, math::noise_2d&);
+    chunk(const math::vector<float, 3>&, math::noise_2d&);
     
     void position_set(math::vector<float, 3>);
     void voxel_set(unsigned int, unsigned int, unsigned int, voxel::presence, voxel_type);
-    
+
     void mesh_generate(chunk_scheme&);
+    void mesh_generate_grid();
+    
     void mesh_wipe();
 
     voxel voxel_get(unsigned int, unsigned int, unsigned int);
     
     math::vector<float, 3> position_get();
 
-    graphics::textured_mesh mesh;
+    graphics::voxel_mesh mesh;
     
   protected:
+    bool empty;
+    
     math::vector<float, 3> position;
 
     voxel data[SIZE][SIZE][SIZE];
-
+    
     friend class chunk_scheme;
+    
+    std::vector<world::dvox_face> find_squares(voxel_type*, unsigned int, unsigned int, int);
   };
 
   class chunk_scheme{
   public:
     chunk_scheme(file::image_loader*);
     
-    void render(math::vector<float, 3>, bool=common::signals::YES);
+    void render(math::vector<float, 3>, math::vector<float, 3>);
+    void raycast(math::vector<float, 3>, math::vector<float, 3>, voxel_type);
 
-    world::voxel& raycast(math::vector<float, 3>, math::vector<float, 3>, bool=common::signals::NO);
+    graphics::texture atlas_texture;
     
   private:
     static const unsigned int RENDER_LIST_SIZE=27;
@@ -121,7 +153,7 @@ namespace world{
     void chunk_load(unsigned int);
     void chunk_unload(unsigned int);
 
-    void render_list_update(math::vector<float, 3>);
+    void render_list_update(const math::vector<float, 3>&, const math::vector<float, 3>&);
     void render_list_add(unsigned int);
     void render_list_remove(unsigned int);
     
@@ -136,19 +168,16 @@ namespace world{
     int chunk_search(math::vector<float, 3>);
     
     unsigned int origin;
-
-    math::noise_2d noise_map;
     
     file::image_loader* atlas;
-    graphics::texture atlas_texture;
-
-    graphics::textured_mesh block_cursor;
     
+    math::noise_2d noisemap;
     std::vector<chunk> chunks;
-
+    
     int render_list[RENDER_LIST_SIZE];
-
+    
     friend world::chunk;
+    friend graphics::shape;
   };
 }
 

@@ -68,6 +68,8 @@ src/time.cpp \
 src/mesh.hpp \
 src/mesh.cpp \
 src/mesh-textured_mesh.cpp \
+src/mesh-shape.cpp \
+src/mesh-voxel_mesh.cpp \
 src/obj.hpp \
 src/obj.cpp \
 src/voxel.hpp \

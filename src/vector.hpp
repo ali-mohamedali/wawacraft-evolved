@@ -10,6 +10,7 @@ namespace math{
     vector();
     vector(type[dimension]);
     vector(const std::vector<type>&);
+    vector(std::initializer_list<type>);
 
     void set(unsigned int, type);
 
@@ -42,7 +43,7 @@ namespace math{
     type& operator[](const unsigned int&);
     
   private:
-    type data[dimension];
+    type data[dimension]{};
   };
 
   template<typename type, unsigned int dimension>
@@ -54,9 +55,23 @@ namespace math{
   }
 
   template<typename type, unsigned int dimension>
+  vector<type, dimension>::vector(std::initializer_list<type> g_init)
+  {
+    int it=0;
+    for(it; it<dimension; it++){
+      data[it]=0;
+    }
+    it=0;
+    for(typename std::initializer_list<type>::iterator i=g_init.begin(); i!=g_init.end() && it<dimension; i++, it++){
+      data[it]=*i;
+    }
+  }
+  
+  template<typename type, unsigned int dimension>
   vector<type, dimension>::vector(type g_init[dimension])
   {
     for(int i=0; i<dimension; i++){
+      data[i]=0;
       data[i]=g_init[i];
     }
   }
@@ -68,8 +83,8 @@ namespace math{
       data[i]=0;
     }
     
-    for(int i=0; i<(g_init.size()) && i<dimension; i++){
-      data[i]=g_init[i];
+    for(int i=0; i<dimension && i<g_init.size(); i++){
+	data[i]=g_init[i];
     }
   }
 

@@ -27,7 +27,7 @@ void graphics::mesh::render()
   int shader;
   glGetIntegerv(GL_CURRENT_PROGRAM, &shader);
   glUniformMatrix4fv(glGetUniformLocation(shader, "model"), 1, GL_FALSE, model.address());
-  
+
   glBindVertexArray(vertex_array);
   glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, 0);
 }
@@ -97,7 +97,7 @@ std::vector<unsigned int> graphics::mesh::indices_get()
 
 void graphics::mesh::buffers_bind()
 {
-  logging::log pen("buffers_bind", "graphics::mesh", "From here!");
+  logging::log pen("buffers_bind", "graphics::mesh", false);
   
   glBindVertexArray(vertex_array);
   

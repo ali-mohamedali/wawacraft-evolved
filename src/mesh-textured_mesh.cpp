@@ -18,7 +18,7 @@ void graphics::textured_mesh::render(graphics::texture* g_texture)
   glGetIntegerv(GL_CURRENT_PROGRAM, &shader);
   if(g_texture){g_texture->use();}
   glUniformMatrix4fv(glGetUniformLocation(shader, "model"), 1, GL_FALSE, model.address());
-  
+
   glBindVertexArray(vertex_array);
   glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, 0);
 }

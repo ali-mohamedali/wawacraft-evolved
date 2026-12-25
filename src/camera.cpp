@@ -14,7 +14,7 @@ graphics::camera::camera():
   
 }
 
-graphics::camera::camera(math::vector<float, 3> g_position, math::quat<float> g_orientation, float g_fov, float g_near, float g_far):
+graphics::camera::camera(const math::vector<float, 3>& g_position, const math::quat<float>& g_orientation, float g_fov, float g_near, float g_far):
   fov(g_fov),
   near(g_near),
   far(g_far),
@@ -79,7 +79,7 @@ math::matrix<float, 4, 4>* graphics::camera::view_get()
 void graphics::camera::view_calculate()
 {
   
-  float mtrans[]=
+  float mtrans[16]=
     {
       1, 0, 0, -position[0],
       0, 1, 0, -position[1],

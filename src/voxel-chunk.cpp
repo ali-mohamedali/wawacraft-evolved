@@ -1,18 +1,22 @@
 #include "libs.hpp"
 #include "voxel.hpp"
 
-world::chunk::chunk(math::vector<float, 3> g_position, math::noise_2d& noise_map):
-  position(g_position)
+world::chunk::chunk(const math::vector<float, 3>& g_position, math::noise_2d& noisemap):
+  position(g_position),
+  empty(true)
 {
+  
   for(int j=0; j<SIZE; j++){
     for(int k=0; k<SIZE; k++){
       for(int i=0; i<SIZE; i++){
-	int sample=((1-4*noise_map.sample(abs(i+position[0])/(float)SIZE, abs(j+position[2])/(float)SIZE))*SIZE);
+        int sample=(SIZE/2)-noisemap.sample((position[0]+i/world::voxel::SCALE)/(SIZE*2), (position[2]+j/world::voxel::SCALE)/(SIZE*2))*SIZE;
 	
-	if(k<=sample-position[1]){
-	  voxel_set(i, j, k, common::signals::YES, (k==sample-position[1] ? VOX_GRASS :((rand()%2)>0 ? VOX_MUD : VOX_STONE)));
+	int diff=sample-(position[1]+k);
+	if(diff>0){
+	  voxel_set(i, j, k, common::signals::YES, (diff<=2 ? VOX_GRASS : VOX_MUD));
+	  empty=0;
 	}
-      } 
+      }
     }
   }
 }
@@ -24,78 +28,439 @@ void world::chunk::position_set(math::vector<float, 3> g_position)
 
 void world::chunk::voxel_set(unsigned int i, unsigned int j, unsigned int k, world::voxel::presence g_presence, world::voxel_type g_type)
 {
-  data[i][j][k].presence_set(g_presence);
-  data[i][j][k].type_set(g_type);
+  data[k][j][i].presence_set(g_presence);
+  data[k][j][i].type_set(g_type);
+  empty=false;
 }
 
 void world::chunk::mesh_generate(world::chunk_scheme& g_world)
 {
+  mesh_generate_grid();
+  return;
+}
+
+void world::chunk::mesh_generate_grid()
+{
+  world::voxel_type prominent[world::chunk::SIZE*world::chunk::SIZE];
   world::mesh_part accumulate;
 
-  int n=g_world.chunk_search(position+g_world.chunk_world_convert(math::vector<float, 3>({0,0,1})));
-  int s=g_world.chunk_search(position+g_world.chunk_world_convert(math::vector<float, 3>({0,0,-1})));
-  int e=g_world.chunk_search(position+g_world.chunk_world_convert(math::vector<float, 3>({1,0,0})));
-  int w=g_world.chunk_search(position+g_world.chunk_world_convert(math::vector<float, 3>({-1,0,0})));
-  int u=g_world.chunk_search(position+g_world.chunk_world_convert(math::vector<float, 3>({0, 1, 0})));
-  int d=g_world.chunk_search(position+g_world.chunk_world_convert(math::vector<float, 3>({0, -1, 0})));
-  
-  world::chunk* north=(n>=0 ? &g_world.chunks[n] : NULL);
-  world::chunk* south=(s>=0 ? &g_world.chunks[s] : NULL);
-  world::chunk* east=(e>=0 ? &g_world.chunks[e] : NULL);
-  world::chunk* west=(w>=0 ? &g_world.chunks[w] : NULL);
-  world::chunk* up=(u>=0 ? &g_world.chunks[u] : NULL);
-  world::chunk* down=(d>=0 ? &g_world.chunks[d] : NULL);
-  
-  for(int k=0; k<SIZE; k++){
-    for(int j=0; j<SIZE; j++){
-      for(int i=0; i<SIZE; i++){
-        if(data[i][j][k].presence_get()==common::signals::YES){
-	  world::voxel::faces faces;
-
-	  if((k==SIZE-1
-	      || data[i][j][k+1].covering(data[i][j][k].type_get())==common::signals::NO)
-	     && ((k==SIZE-1 && up) ? up->voxel_get(i, j, 0).covering(data[i][j][k].type_get())==common::signals::NO : true)){
-	    faces.up=common::signals::YES;
-	  }
-
-	  if((k==0
-	      || data[i][j][k-1].covering(data[i][j][k].type_get())==common::signals::NO)
-	     && ((k==0 && down) ? down->voxel_get(i, j, SIZE-1).covering(data[i][j][k].type_get())==common::signals::NO : true)){
-	    faces.down=common::signals::YES;
-	  }
-	  
-	  if((j==SIZE-1
-	      || data[i][j+1][k].covering(data[i][j][k].type_get())==common::signals::NO)
-	     && ((j==SIZE-1 && north) ? north->voxel_get(i, 0, k).covering(data[i][j][k].type_get())==common::signals::NO : true)){
-	    faces.north=common::signals::YES;
-	  }
-
-	  if((j==0
-	      || data[i][j-1][k].covering(data[i][j][k].type_get())==common::signals::NO)
-	     && ((j==0 && south) ? south->voxel_get(i, SIZE-1, k).covering(data[i][j][k].type_get())==common::signals::NO : true)){
-	    faces.south=common::signals::YES;
-	  }
-
-	  if((i==SIZE-1
-	      || data[i+1][j][k].covering(data[i][j][k].type_get())==common::signals::NO)
-	     && ((i==SIZE-1 && east) ? east->voxel_get(0, j, k).covering(data[i][j][k].type_get())==common::signals::NO : true)){
-	    faces.east=common::signals::YES;
-	  }
-
-	  if((i==0
-	      || data[i-1][j][k].covering(data[i][j][k].type_get())==common::signals::NO)
-	     && ((i==0 && west) ? west->voxel_get(SIZE-1, j, k).presence_get()==common::signals::NO : true)){
-	    faces.west=common::signals::YES;
-	  }
-	  
-	  data[i][j][k].mesh_generate(&accumulate, faces, math::vector<float, 3>({i, k, j})*2, accumulate.vertices.size()/5);
-	}
+  std::vector<world::dvox_face> bottom;
+  for(unsigned int k=0; k<world::chunk::SIZE; k++){
+    for(int j=world::chunk::SIZE-1; j>0; j--){
+      for(unsigned int i=0; i<world::chunk::SIZE; i++){
+	world::voxel_type here=voxel_get(i, j, k).type_get();
+	prominent[i+j*world::chunk::SIZE]=(voxel_get(i, j, k).presence_get() && (k==0 || voxel_get(i, j, k-1).covering(here)==common::signals::NO) ? here : VOX_NONE);
       }
     }
+
+    std::vector<world::dvox_face> result=find_squares(prominent, world::chunk::SIZE*world::chunk::SIZE, world::chunk::SIZE, k);
+    bottom.insert(bottom.end(), result.begin(), result.end());
+  }
+
+  std::vector<world::dvox_face> top;
+  for(unsigned int k=0; k<world::chunk::SIZE; k++){
+    for(int j=0; j<world::chunk::SIZE; j++){
+      for(unsigned int i=0; i<world::chunk::SIZE; i++){
+	world::voxel_type here=voxel_get(i, j, k).type_get();
+	prominent[i+j*world::chunk::SIZE]=voxel_get(i, j, k).presence_get() && (k==world::chunk::SIZE-1 || voxel_get(i, j, k+1).covering(here)==common::signals::NO) ? here : VOX_NONE;
+      }
+    }
+
+    std::vector<world::dvox_face> result=find_squares(prominent, world::chunk::SIZE*world::chunk::SIZE, world::chunk::SIZE, k);
+    top.insert(top.end(), result.begin(), result.end());
+  }
+
+  std::vector<world::dvox_face> left;
+  for(unsigned int i=0; i<world::chunk::SIZE; i++){
+    for(unsigned int k=0; k<world::chunk::SIZE; k++){
+      for(int j=world::chunk::SIZE-1; j>=0; j--){
+	world::voxel_type here=voxel_get(i, j, k).type_get();
+	prominent[j+k*world::chunk::SIZE]=voxel_get(i, j, k).presence_get() && (i==0 || voxel_get(i-1, j, k).covering(here)==common::signals::NO) ? here : VOX_NONE;
+      }
+    }
+
+    std::vector<world::dvox_face> result=find_squares(prominent, world::chunk::SIZE*world::chunk::SIZE, world::chunk::SIZE, i);
+    left.insert(left.end(), result.begin(), result.end());
+  }
+
+  std::vector<world::dvox_face> right;
+  for(unsigned int i=0; i<world::chunk::SIZE; i++){
+    for(unsigned int k=0; k<world::chunk::SIZE; k++){
+      for(unsigned int j=0; j<world::chunk::SIZE; j++){
+	world::voxel_type here=voxel_get(i, j, k).type_get();
+	prominent[j+k*world::chunk::SIZE]=voxel_get(i, j, k).presence_get() && (i==world::chunk::SIZE-1 || voxel_get(i+1, j, k).covering(here)==common::signals::NO) ? here : VOX_NONE;
+      }
+    }
+
+    std::vector<world::dvox_face> result=find_squares(prominent, world::chunk::SIZE*world::chunk::SIZE, world::chunk::SIZE, i);
+    right.insert(right.end(), result.begin(), result.end());
+  }
+
+  std::vector<world::dvox_face> back;
+  for(unsigned int j=0; j<world::chunk::SIZE; j++){
+    for(unsigned int k=0; k<world::chunk::SIZE; k++){
+      for(unsigned int i=0; i<world::chunk::SIZE; i++){
+	world::voxel_type here=voxel_get(i, j, k).type_get();
+	prominent[i+k*world::chunk::SIZE]=(voxel_get(i, j, k).presence_get() && (j==0 || voxel_get(i, j-1, k).covering(here)==common::signals::NO)) ? here : VOX_NONE;
+      }
+    }
+
+    std::vector<world::dvox_face> result=find_squares(prominent, world::chunk::SIZE*world::chunk::SIZE, world::chunk::SIZE, j);
+    back.insert(back.end(), result.begin(), result.end());
+  }
+
+  std::vector<world::dvox_face> front;
+  for(unsigned int j=0; j<world::chunk::SIZE; j++){
+    for(unsigned int k=0; k<world::chunk::SIZE; k++){
+      for(int i=world::chunk::SIZE-1; i>=0; i--){
+	world::voxel_type here=voxel_get(i, j, k).type_get();
+	prominent[i+k*world::chunk::SIZE]=(voxel_get(i, j, k).presence_get() && (j==world::chunk::SIZE-1 || voxel_get(i, j+1, k).covering(here)==common::signals::NO)) ? here : VOX_NONE;
+      }
+    }
+
+    std::vector<world::dvox_face> result=find_squares(prominent, world::chunk::SIZE*world::chunk::SIZE, world::chunk::SIZE, j);
+    front.insert(front.end(), result.begin(), result.end());
+  }
+
+  float unit=1;
+  
+  int offset=0;
+  for(unsigned int i=0; i<bottom.size(); i++){
+    float dy=1+(bottom[i].tr/world::chunk::SIZE)-(bottom[i].bl/world::chunk::SIZE);
+    float dx=1+(bottom[i].tr%world::chunk::SIZE)-(bottom[i].bl%world::chunk::SIZE);
+    
+    accumulate.vertices.push_back((bottom[i].bl%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back(bottom[i].offset*world::voxel::SCALE);    
+    accumulate.vertices.push_back((1+(bottom[i].tr/world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(unit*dy);
+    accumulate.vertices.push_back(float(bottom[i].texture));
+
+    accumulate.vertices.push_back((1+(bottom[i].tr)%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back(bottom[i].offset*world::voxel::SCALE);    
+    accumulate.vertices.push_back((1+(bottom[i].tr/world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back(unit*dx);
+    accumulate.vertices.push_back(unit*dy);
+    accumulate.vertices.push_back(float(bottom[i].texture));
+
+    accumulate.vertices.push_back((bottom[i].bl%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back(bottom[i].offset*world::voxel::SCALE);    
+    accumulate.vertices.push_back((bottom[i].bl/world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(float(bottom[i].texture));
+
+    accumulate.vertices.push_back((1+(bottom[i].tr%world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back(bottom[i].offset*world::voxel::SCALE);    
+    accumulate.vertices.push_back(((bottom[i].bl/world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back(unit*dx);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(float(bottom[i].texture));
+
+    accumulate.indices.push_back(offset+1);
+    accumulate.indices.push_back(offset);
+    accumulate.indices.push_back(offset+2);
+    
+    accumulate.indices.push_back(offset+2);
+    accumulate.indices.push_back(offset+3);
+    accumulate.indices.push_back(offset+1);
+    offset+=4;
+  }
+  
+  for(unsigned int i=0; i<top.size(); i++){
+    float dy=1+(top[i].tr/world::chunk::SIZE)-(top[i].bl/world::chunk::SIZE);
+    float dx=1+(top[i].tr%world::chunk::SIZE)-(top[i].bl%world::chunk::SIZE);
+
+    accumulate.vertices.push_back((top[i].bl%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back((top[i].offset+1)*world::voxel::SCALE);    
+    accumulate.vertices.push_back((1+(top[i].tr/world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(unit*dy);
+    accumulate.vertices.push_back(top[i].texture*1.0);
+
+    accumulate.vertices.push_back((1+(top[i].tr)%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back((top[i].offset+1)*world::voxel::SCALE);    
+    accumulate.vertices.push_back((1+(top[i].tr/world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back(unit*dx);
+    accumulate.vertices.push_back(unit*dy);
+    accumulate.vertices.push_back(top[i].texture*1.0);
+
+    accumulate.vertices.push_back((top[i].bl%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back((top[i].offset+1)*world::voxel::SCALE);    
+    accumulate.vertices.push_back((top[i].bl/world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(top[i].texture*1.0);
+
+    accumulate.vertices.push_back((1+(top[i].tr%world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back((top[i].offset+1)*world::voxel::SCALE);    
+    accumulate.vertices.push_back(((top[i].bl/world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back(unit*dx);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(top[i].texture*1.0);
+
+    accumulate.indices.push_back(offset+2);
+    accumulate.indices.push_back(offset);
+    accumulate.indices.push_back(offset+1);
+    
+    accumulate.indices.push_back(offset+1);
+    accumulate.indices.push_back(offset+3);
+    accumulate.indices.push_back(offset+2);
+    offset+=4;
+  }
+  
+  for(unsigned int i=0; i<right.size(); i++){
+    float dy=1+(right[i].tr/world::chunk::SIZE)-(right[i].bl/world::chunk::SIZE);
+    float dx=1+(right[i].tr%world::chunk::SIZE)-(right[i].bl%world::chunk::SIZE);
+
+    accumulate.vertices.push_back((right[i].offset+1)*world::voxel::SCALE);    
+    accumulate.vertices.push_back((1+(right[i].tr/world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back((right[i].bl%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(unit*dy);
+    accumulate.vertices.push_back(right[i].texture);
+
+    accumulate.vertices.push_back((right[i].offset+1)*world::voxel::SCALE);    
+    accumulate.vertices.push_back((1+(right[i].tr/world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back((1+(right[i].tr)%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back(unit*dx);
+    accumulate.vertices.push_back(unit*dy);
+    accumulate.vertices.push_back(right[i].texture);
+
+    accumulate.vertices.push_back((right[i].offset+1)*world::voxel::SCALE);    
+    accumulate.vertices.push_back((right[i].bl/world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back((right[i].bl%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(right[i].texture);
+
+    accumulate.vertices.push_back((right[i].offset+1)*world::voxel::SCALE);    
+    accumulate.vertices.push_back(((right[i].bl/world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back((1+(right[i].tr%world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back(unit*dx);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(right[i].texture);
+
+    accumulate.indices.push_back(offset+2);
+    accumulate.indices.push_back(offset);
+    accumulate.indices.push_back(offset+1);
+    
+    accumulate.indices.push_back(offset+1);
+    accumulate.indices.push_back(offset+3);
+    accumulate.indices.push_back(offset+2);
+    offset+=4;
+  }
+  
+  for(unsigned int i=0; i<left.size(); i++){
+    float dy=1+(left[i].tr/world::chunk::SIZE)-(left[i].bl/world::chunk::SIZE);
+    float dx=1+(left[i].tr%world::chunk::SIZE)-(left[i].bl%world::chunk::SIZE);
+
+    accumulate.vertices.push_back(left[i].offset*world::voxel::SCALE);    
+    accumulate.vertices.push_back((1+(left[i].tr/world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back((left[i].bl%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(unit*dy);
+    accumulate.vertices.push_back(left[i].texture);
+
+    accumulate.vertices.push_back(left[i].offset*world::voxel::SCALE);    
+    accumulate.vertices.push_back((1+(left[i].tr/world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back((1+(left[i].tr)%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back(unit*dx);
+    accumulate.vertices.push_back(unit*dy);
+    accumulate.vertices.push_back(left[i].texture);
+
+    accumulate.vertices.push_back(left[i].offset*world::voxel::SCALE);    
+    accumulate.vertices.push_back((left[i].bl/world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back((left[i].bl%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(left[i].texture);
+    
+    accumulate.vertices.push_back(left[i].offset*world::voxel::SCALE);    
+    accumulate.vertices.push_back(((left[i].bl/world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back((1+(left[i].tr%world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back(unit*dx);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(left[i].texture);
+
+    accumulate.indices.push_back(offset+1);
+    accumulate.indices.push_back(offset);
+    accumulate.indices.push_back(offset+2);
+    
+    accumulate.indices.push_back(offset+2);
+    accumulate.indices.push_back(offset+3);
+    accumulate.indices.push_back(offset+1);
+    offset+=4;
+  }
+  
+  for(unsigned int i=0; i<back.size(); i++){
+    float dy=1+(back[i].tr/world::chunk::SIZE)-(back[i].bl/world::chunk::SIZE);
+    float dx=1+(back[i].tr%world::chunk::SIZE)-(back[i].bl%world::chunk::SIZE);
+
+    accumulate.vertices.push_back((back[i].bl%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back((1+(back[i].tr)/world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back(back[i].offset*world::voxel::SCALE);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(unit*dy);
+    accumulate.vertices.push_back(back[i].texture);
+    
+    accumulate.vertices.push_back((1+(back[i].tr)%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back((1+(back[i].tr)/world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back(back[i].offset*world::voxel::SCALE);
+    accumulate.vertices.push_back(unit*dx);
+    accumulate.vertices.push_back(unit*dy);
+    accumulate.vertices.push_back(back[i].texture);
+    
+    accumulate.vertices.push_back((back[i].bl%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back((back[i].bl/world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back(back[i].offset*world::voxel::SCALE);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(back[i].texture);
+    
+    accumulate.vertices.push_back((1+(back[i].tr%world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back(((back[i].bl/world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back(back[i].offset*world::voxel::SCALE);
+    accumulate.vertices.push_back(unit*dx);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(back[i].texture);
+
+    accumulate.indices.push_back(offset+2);
+    accumulate.indices.push_back(offset);
+    accumulate.indices.push_back(offset+1);
+    
+    accumulate.indices.push_back(offset+1);
+    accumulate.indices.push_back(offset+3);
+    accumulate.indices.push_back(offset+2);
+    offset+=4;
+  }
+  
+  for(unsigned int i=0; i<front.size(); i++){
+    float dy=1+(front[i].tr/world::chunk::SIZE)-(front[i].bl/world::chunk::SIZE);
+    float dx=1+(front[i].tr%world::chunk::SIZE)-(front[i].bl%world::chunk::SIZE);
+
+    accumulate.vertices.push_back((front[i].bl%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back((1+(front[i].tr)/world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back((front[i].offset+1)*world::voxel::SCALE);
+accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(unit*dy);
+    accumulate.vertices.push_back(front[i].texture);
+    
+    accumulate.vertices.push_back((1+(front[i].tr)%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back((1+(front[i].tr)/world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back((front[i].offset+1)*world::voxel::SCALE);
+    accumulate.vertices.push_back(unit*dx);
+    accumulate.vertices.push_back(unit*dy);
+    accumulate.vertices.push_back(front[i].texture);
+    
+    accumulate.vertices.push_back((front[i].bl%world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back((front[i].bl/world::chunk::SIZE)*world::voxel::SCALE);
+    accumulate.vertices.push_back((front[i].offset+1)*world::voxel::SCALE);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(front[i].texture);
+    
+    accumulate.vertices.push_back((1+(front[i].tr%world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back(((front[i].bl/world::chunk::SIZE))*world::voxel::SCALE);
+    accumulate.vertices.push_back((front[i].offset+1)*world::voxel::SCALE);
+    accumulate.vertices.push_back(unit*dx);
+    accumulate.vertices.push_back(0);
+    accumulate.vertices.push_back(front[i].texture);
+
+    accumulate.indices.push_back(offset+1);
+    accumulate.indices.push_back(offset);
+    accumulate.indices.push_back(offset+2);
+    
+    accumulate.indices.push_back(offset+2);
+    accumulate.indices.push_back(offset+3);
+    accumulate.indices.push_back(offset+1);
+    offset+=4;
   }
   
   mesh.model_set(math::matrix_model(position*world::voxel::SCALE, math::quat<float>({cos(0),0,0,sin(0)}), world::voxel::SCALE));
   mesh.set(accumulate.vertices, accumulate.indices);
+}
+
+std::vector<world::dvox_face> world::chunk::find_squares(voxel_type* arr, unsigned int size, unsigned int width, int offset)
+{
+  std::vector<world::dvox_face> ret;
+  
+  for(unsigned int j=0; j<size; j+=width){
+    for(unsigned int i=0; i<width; i++){
+      unsigned int p=i+j;
+      unsigned int pt=(arr[p]);
+      
+      if(pt==0){continue;}
+      
+      unsigned int c=p;
+      
+      unsigned int x=0;
+      unsigned int y=0;
+      
+      bool change;
+
+      bool stop_i=false;
+      bool stop_j=false;
+      do{
+	arr[c]=0;
+	
+	change=false;
+	if(!stop_i && x<width-i-1 && arr[c+1]==pt){
+	  bool kept=true;
+	  for(unsigned int yx=y; yx>0; yx--){
+	    kept=(arr[c+1-yx*width]==pt);
+	    if(!kept){
+	      stop_i=true;
+	      break;
+	    }
+	  }
+
+	  change=kept;
+	  if(kept){
+	    for(unsigned int yx=y; yx>0; yx--){arr[c+1-yx*width]=0;}
+	    c++;
+	    x++;
+
+	    arr[c]=0;
+	  }
+	}
+
+	if(!stop_j && y<((size-j)/width)-1 && arr[c+width]==pt){
+	  bool kept=true;
+	  for(unsigned int xx=x; xx>0; xx--){
+	    kept=(arr[c+width-xx]==pt);
+	    if(!kept){
+	      stop_j=true;
+	      break;
+	    }
+	  }
+
+	  change=change || kept;
+	  if(kept){
+	    for(unsigned int xx=x; xx>0; xx--){arr[c+width-xx]=0;}
+	    c+=width;
+	    y++;
+
+	    arr[c]=0;
+	  }
+	}
+	
+	c=p+x+y*width;
+      }while(change);
+
+      arr[p]=0;
+
+      ret.push_back(world::dvox_face{p, c, pt, offset});
+      
+      if(x>=0){
+	i+=x;
+	continue;
+      }
+      
+    }
+  }
+
+  return ret;
 }
 
 void world::chunk::mesh_wipe()
@@ -105,7 +470,7 @@ void world::chunk::mesh_wipe()
 
 world::voxel world::chunk::voxel_get(unsigned int i, unsigned int j, unsigned int k)
 {
-  return data[i][j][k];
+  return data[k][j][i];
 }
 
 math::vector<float, 3> world::chunk::position_get()

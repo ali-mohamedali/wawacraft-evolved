@@ -24,3 +24,5 @@ stamp-h1
 Makefile
 configure
 */Makefile
+config.status
+config.log

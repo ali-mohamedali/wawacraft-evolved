@@ -13,6 +13,7 @@ namespace windows{
   class node{
   public:
     friend class manager;
+    friend class gl_handle;
     
     node(const window&);
     ~node();
@@ -22,20 +23,20 @@ namespace windows{
     
     window* window_get();
 
-    manager* superior_get();
-    
-    graphics::gl_handle render_handle_get();
+    manager* superior_get();    
     
   protected:
     void superior_set(manager*);
     
     bool initialized;
     
+    manager* superior;
+
     window identity;
     
-    manager* superior;
-    
   private:
+    graphics::gl_handle render_handle_get();
+    
     void init();
   };
   

@@ -100,10 +100,8 @@ bool graphics::gl_handle::valid()
 {
   logging::log pen("valid", "graphics::gl_handle", false);
   
-  if(window_object!=NULL){
-    if(window_object->valid()==windows::window::YES){
-      return SUCCESS;
-    }
+  if(window_object && window_object->valid()==common::signals::YES){
+    return SUCCESS;
   }
 
   pen.error("GL Handle is not valid anymore!");

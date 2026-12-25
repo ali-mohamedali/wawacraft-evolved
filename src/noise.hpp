@@ -7,22 +7,31 @@
 #include "time.hpp"
 
 namespace math{
-  float interpolate(float, float, float, float);
+  int spiral_coord(int, int);
   
+  float interpolate(float, float, float, float);
+
   class noise_2d{
   public:
     noise_2d(unsigned int);
 
     float sample(float, float);
+
+    static time_t seed;
     
   private:
     noise_2d();
 
-    unsigned int coord(unsigned int, unsigned int);
+    math::vector<float, 2> gradient(int, int);
+    
+    int coord(int, int);
+    float get(int, int);
+    
+    void generate(unsigned int);
     
     unsigned int size;
     
-    std::vector<unsigned int> lattice;
+    std::vector<float> lattice;
   };
 }
 
